@@ -22,3 +22,7 @@ Thumbs.db
 # Secrets
 .env
 *.pem
+
+# Data & models (генерируются ноутбуками/скриптами)
+data/
+models/
