@@ -25,4 +25,5 @@ Thumbs.db
 
 # Data & models (генерируются ноутбуками/скриптами)
 /data/
-/models/
+/models/*
+!/models/best_model.joblib
