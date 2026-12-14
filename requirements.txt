@@ -1,13 +1,10 @@
 pandas
 numpy
+pyarrow
+huggingface_hub
 scikit-learn
+joblib
 matplotlib
 seaborn
 jupyter
-nltk
-spacy
-imbalanced-learn
-optuna
-transformers
-sentence-transformers
-torch
+pytest
