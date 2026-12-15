@@ -1,0 +1,54 @@
+[
+  {
+    "subset": "sentences_66agree без train",
+    "n": 2404,
+    "accuracy": 0.7138,
+    "macro_f1": 0.6109,
+    "f1_negative": 0.4839,
+    "f1_neutral": 0.8053,
+    "f1_positive": 0.5436,
+    "confusion_matrix": [
+      [
+        105,
+        121,
+        46
+      ],
+      [
+        43,
+        1299,
+        78
+      ],
+      [
+        14,
+        386,
+        312
+      ]
+    ]
+  },
+  {
+    "subset": "только спорные (нет в allagree)",
+    "n": 1952,
+    "accuracy": 0.667,
+    "macro_f1": 0.5296,
+    "f1_negative": 0.3514,
+    "f1_neutral": 0.774,
+    "f1_positive": 0.4635,
+    "confusion_matrix": [
+      [
+        55,
+        120,
+        36
+      ],
+      [
+        37,
+        1034,
+        72
+      ],
+      [
+        10,
+        375,
+        213
+      ]
+    ]
+  }
+]
