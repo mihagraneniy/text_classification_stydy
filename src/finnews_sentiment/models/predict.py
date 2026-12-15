@@ -106,6 +106,22 @@ def predict_one(text: str, **kwargs) -> Dict:
     return predict([text], **kwargs)[0]
 
 
+def results_frame(results: List[Dict]) -> pd.DataFrame:
+    """Результаты predict -> аккуратная таблица для просмотра (вероятности по колонкам, «—» для пустых текстов)."""
+    rows = []
+    for r in results:
+        row = {
+            "text": r["text"],
+            "label": r["label"] if r["label"] is not None else "—",
+            "confidence": r["confidence"],
+            "uncertain": r["uncertain"],
+        }
+        for name in ID2LABEL.values():
+            row[f"p_{name}"] = r["probs"][name] if r["probs"] else None
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def predict_df(df: pd.DataFrame, text_col: str = "text", **kwargs) -> pd.DataFrame:
     """Добавляет к таблице колонки pred_label, confidence, uncertain и proba_<класс>."""
     if text_col not in df.columns:

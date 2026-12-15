@@ -95,3 +95,9 @@ def test_missing_model(tmp_path):
 def test_best_model_loads_and_predicts():
     res = P.predict(["Operating profit rose to EUR 12 mn from EUR 8 mn .", "Net sales fell by 20 % ."])
     assert [r["label"] for r in res] == ["positive", "negative"]
+
+
+def test_results_frame(model_path):
+    df = P.results_frame(P.predict(["Net sales rose", ""], model_path=model_path))
+    assert list(df.columns) == ["text", "label", "confidence", "uncertain", "p_negative", "p_neutral", "p_positive"]
+    assert df.loc[1, "label"] == "—"
