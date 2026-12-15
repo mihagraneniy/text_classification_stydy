@@ -1,5 +1,7 @@
 # Тональность финансовых новостей — classification mini-product
 
+[![tests](https://github.com/mihagraneniy/text_classification_stydy/actions/workflows/tests.yml/badge.svg)](https://github.com/mihagraneniy/text_classification_stydy/actions/workflows/tests.yml)
+
 Классификация коротких финансовых текстов на **negative / neutral / positive**: полный цикл
 данные → preprocessing → baseline → улучшения → error analysis → inference.
 
@@ -53,7 +55,8 @@
 │   ├── predictions/              # предсказания и ошибки на test, предсказания для новых текстов
 │   └── error_analysis.md         # отчёт по ошибкам
 ├── examples/new_texts.csv        # demo: новые тексты, которых нет в датасете
-├── tests/                        # pytest
+├── tests/                        # pytest (настройки pytest и coverage — pyproject.toml)
+├── .github/workflows/tests.yml   # CI: pytest + покрытие
 ├── configs/train_baseline.json
 └── docs/assignment/              # задание курса
 ```
@@ -66,8 +69,16 @@ Python 3.10+ (проверено на 3.13).
 git clone https://github.com/mihagraneniy/text_classification_stydy.git
 cd text_classification_stydy
 pip install -r requirements.txt
-pytest tests/
+pytest
 ```
+
+Тесты с покрытием (как в CI):
+
+```powershell
+pytest --cov --cov-report=term-missing --cov-report=html   # HTML-отчёт — htmlcov/index.html
+```
+
+**CI:** GitHub Actions (`.github/workflows/tests.yml`) на каждый push в `main` и pull request гоняет `pytest` на Python 3.11 и 3.13 с покрытием. Итог (тесты, упавшие тесты, таблица покрытия по модулям) — в Summary запуска; `junit.xml`, `coverage.xml` и HTML-отчёт — в артефактах `test-reports-py*`.
 
 Модули лежат в `src/`, поэтому для запуска из консоли нужна переменная `PYTHONPATH`:
 

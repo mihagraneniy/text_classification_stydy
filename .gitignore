@@ -27,3 +27,11 @@ Thumbs.db
 /data/
 /models/*
 !/models/best_model.joblib
+
+# Tests / coverage
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+test-results/
