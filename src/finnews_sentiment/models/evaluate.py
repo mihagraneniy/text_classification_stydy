@@ -129,14 +129,8 @@ def load_metrics(name: str, out_dir: PathLike = config.METRICS_DIR) -> Dict:
     return json.loads((Path(out_dir) / f"{name}.json").read_text(encoding="utf-8"))
 
 
-def save_test_predictions(
-    name: str,
-    model,
-    X_test: pd.Series,
-    y_test: pd.Series,
-    out_dir: PathLike = config.PREDICTIONS_DIR,
-) -> pd.DataFrame:
-    """Сохраняет предсказания на test в reports/predictions/<name>_test.csv (нужно для error analysis)."""
+def predictions_frame(model, X_test: pd.Series, y_test: pd.Series) -> pd.DataFrame:
+    """Таблица предсказаний: текст, истинный и предсказанный класс, вероятности, верно/неверно."""
     out = pd.DataFrame({"text": X_test.values, "true": y_test.values, "pred": model.predict(X_test)}, index=X_test.index)
     out["true_name"] = out["true"].map(ID2LABEL)
     out["pred_name"] = out["pred"].map(ID2LABEL)
@@ -145,6 +139,18 @@ def save_test_predictions(
         for i, label in enumerate(model.classes_):
             out[f"proba_{ID2LABEL[int(label)]}"] = proba[:, i].round(4)
     out["correct"] = out["true"] == out["pred"]
+    return out
+
+
+def save_test_predictions(
+    name: str,
+    model,
+    X_test: pd.Series,
+    y_test: pd.Series,
+    out_dir: PathLike = config.PREDICTIONS_DIR,
+) -> pd.DataFrame:
+    """Сохраняет предсказания на test в reports/predictions/<name>_test.csv (нужно для error analysis)."""
+    out = predictions_frame(model, X_test, y_test)
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

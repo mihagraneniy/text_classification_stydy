@@ -53,6 +53,12 @@ def save_model(model, path, meta: Optional[Dict] = None) -> Path:
     return path
 
 
+def load_model(path):
+    """Загружает модель, сохранённую save_model. Возвращает (model, meta)."""
+    bundle = joblib.load(Path(path))
+    return bundle["model"], bundle.get("meta", {})
+
+
 def train_baseline(
     df: pd.DataFrame,
     model_path=config.MODELS_DIR / "baseline.joblib",
