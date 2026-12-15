@@ -415,6 +415,16 @@ def build_report(
     return "\n".join(parts)
 
 
+def existing_conclusions(path=REPORT_PATH) -> str:
+    """Раздел «Выводы» из уже сохранённого отчёта (их пишет ноутбук 05) — чтобы консольный запуск их не затёр."""
+    path = Path(path)
+    if not path.exists():
+        return ""
+    text = path.read_text(encoding="utf-8")
+    marker = "\n## Выводы\n"
+    return text.split(marker, 1)[1].strip() if marker in text else ""
+
+
 def save_report(text: str, path=REPORT_PATH) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -459,6 +469,7 @@ def run_error_analysis(model_path=BEST_MODEL_PATH, noisy: bool = True, conclusio
         except Exception as exc:  # нет сети и т.п. — отчёт всё равно строим
             print(f"Проверка на {NOISY_CONFIG} пропущена: {exc}")
 
+    conclusions = conclusions or existing_conclusions()
     report = build_report(metrics, pairs, cats, errors, noisy=noisy_table, top_words=words, conclusions=conclusions, model_name=meta.get("name", "best_model"))
     save_report(report)
     return {"model": model, "meta": meta, "pred": pred, "metrics": metrics, "errors": errors, "pairs": pairs, "categories": cats, "top_words": words, "noisy": noisy_table}

@@ -142,25 +142,6 @@ def prepare_dataset(
     return out[["text", "text_clean", "label", "sentiment"]].reset_index(drop=True)
 
 
-# -------------------------------------------- совместимость с train/predict
-
-def clean_news_data(df: pd.DataFrame, text_col: str = "text") -> pd.DataFrame:
-    """Добавляет колонку text_clean (используется на inference: строки не удаляются)."""
-    df = df.copy()
-    df["text_clean"] = df[text_col].map(clean_text)
-    return df
-
-
-def add_basic_features(df: pd.DataFrame, text_col: str = "text") -> pd.DataFrame:
-    """Простые числовые признаки по исходному тексту (для анализа, в модели пока не используются)."""
-    df = df.copy()
-    raw = df[text_col].astype(str)
-    df["text_len_words"] = raw.str.split().str.len()
-    df["number_count"] = raw.str.count(_NUMBER_RE.pattern)
-    df["has_percent"] = raw.str.contains("%", regex=False).astype(int)
-    return df
-
-
 def main(input_path: str, output_path: str, min_words: int) -> None:
     df = pd.read_csv(input_path)
     clean = prepare_dataset(df, min_words=min_words)

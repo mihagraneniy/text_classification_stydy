@@ -138,3 +138,10 @@ def test_evaluate_noisy_excludes_train(monkeypatch, fitted):
     table, preds = ea.evaluate_noisy(fitted, train_texts)
     assert table["n"].tolist() == [len(noisy) - 20, 2]
     assert len(preds) == 2
+
+
+def test_existing_conclusions(tmp_path):
+    path = tmp_path / "r.md"
+    assert ea.existing_conclusions(path) == ""
+    path.write_text("# Report\n\n## Метрики\n...\n\n## Выводы\nМодель ошибается на сравнениях.\n", encoding="utf-8")
+    assert ea.existing_conclusions(path) == "Модель ошибается на сравнениях."

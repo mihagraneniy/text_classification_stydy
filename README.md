@@ -1,264 +1,215 @@
-<b>Финансовые новости — анализ тональности для трейдеров</b>
+# Тональность финансовых новостей — classification mini-product
+
+Классификация коротких финансовых текстов на **negative / neutral / positive**: полный цикл
+данные → preprocessing → baseline → улучшения → error analysis → inference.
+
+Учебный проект (7 дней). Задание курса — в [docs/assignment/](docs/assignment/).
+
+## Результат коротко
+
+| Модель | Macro F1 (test) | Accuracy (test) | Macro F1 (CV на train) |
+|---|---|---|---|
+| Dummy (всегда «neutral») | 0.253 | 0.613 | — |
+| **Baseline**: TF-IDF (1,2) + LogisticRegression | 0.804 | 0.867 | 0.743 ± 0.023 |
+| **Лучшая**: TF-IDF слова (1,2) + символы (2–5) + LogReg (balanced, C=30) | **0.883** (+9.7%) | **0.916** | **0.862** ± 0.014 |
+
+На более шумной разметке (`66agree`, предложения, где разметчики не были единогласны) macro F1 лучшей модели — **0.53–0.61**: см. [ограничения](#ограничения).
+
+```text
+> python -m finnews_sentiment.models.predict --text "Net sales fell by 10 %" --text "The company is based in Espoo"
+[negative] 1.00  Net sales fell by 10 %
+[neutral ] 0.99  The company is based in Espoo
+```
+
+## Задача и данные
+
+- **Задача:** по предложению из финансовой новости/пресс-релиза определить тональность для инвестора — negative, neutral или positive.
+- **Датасет:** [Financial PhraseBank](https://huggingface.co/datasets/takala/financial_phrasebank) (Malo et al., 2014) — предложения из новостей о финских компаниях на английском, размечены 16 экспертами.
+  Используется конфигурация `sentences_allagree` — только предложения, где **все** разметчики согласны: 2264 предложения.
+  Ревизия на Hugging Face зафиксирована в `load_data.py`, данные скачиваются автоматически.
+- **Классы:** neutral 61% / positive 25% / negative 13% — дисбаланс, поэтому основная метрика — **macro F1**, split стратифицированный.
+- **Split:** train 1806 / test 452 (80/20, `random_state=42`) — один и тот же для всех моделей. Варианты сравниваются по 5-fold CV на train, test — только для итоговой оценки.
+
+## Структура проекта
+
+```
+├── src/finnews_sentiment/
+│   ├── config.py                 # пути, random_state, параметры split
+│   ├── pipeline.py               # весь цикл одной командой
+│   ├── data/load_data.py         # загрузка PhraseBank (allagree — parquet, 75/66/50agree — архив авторов)
+│   ├── features/preprocess.py    # clean_text, метки, prepare_dataset
+│   ├── visualization/eda.py      # EDA: обзор, классы, длины, примеры
+│   └── models/
+│       ├── evaluate.py           # split, метрики, CV, сохранение результатов
+│       ├── train_baseline.py     # dummy + baseline, save_model / load_model
+│       ├── train_improved.py     # 8 экспериментов, сравнение, выбор лучшей модели
+│       ├── error_analysis.py     # ошибки, confusion matrix, категории, интерпретация, 66agree
+│       └── predict.py            # inference для новых текстов (Python API + CLI)
+├── notebooks/                    # по ноутбуку на день: 01_eda … 07_demo
+├── models/best_model.joblib      # лучшая модель (pipeline: vectorizer + классификатор)
+├── reports/
+│   ├── figures/                  # графики EDA, сравнения, confusion matrix, уверенности
+│   ├── metrics/                  # baseline.json, best_model.json, comparison.md, noisy_66agree.json
+│   ├── predictions/              # предсказания и ошибки на test, предсказания для новых текстов
+│   └── error_analysis.md         # отчёт по ошибкам
+├── examples/new_texts.csv        # demo: новые тексты, которых нет в датасете
+├── tests/                        # pytest
+├── configs/train_baseline.json
+└── docs/assignment/              # задание курса
+```
+
+## Установка
+
+Python 3.10+ (проверено на 3.13).
+
+```powershell
+git clone https://github.com/mihagraneniy/text_classification_stydy.git
+cd text_classification_stydy
+pip install -r requirements.txt
+pytest tests/
+```
+
+Модули лежат в `src/`, поэтому для запуска из консоли нужна переменная `PYTHONPATH`:
+
+```powershell
+$env:PYTHONPATH="src"          # Windows PowerShell
+```
+```bash
+export PYTHONPATH=src          # Linux / macOS
+```
+
+Ноутбуки сами добавляют `../src` в путь; запускать их из папки `notebooks/`. После `git pull` перезапускайте ядро Jupyter — иначе останется старая версия модулей.
+
+## Обучение
+
+Весь цикл одной командой (из корня репо, ~6–7 минут; дольше всего — подбор C):
+
+```powershell
+python -m finnews_sentiment.pipeline
+```
+
+| Команда | Что делает |
+|---|---|
+| `python -m finnews_sentiment.pipeline` | данные → EDA-графики → preprocessing → baseline → 8 экспериментов → error analysis → demo |
+| `python -m finnews_sentiment.pipeline --steps errors demo` | без переобучения: анализ ошибок и demo на сохранённой модели (~10 с) |
+| `python -m finnews_sentiment.pipeline --steps data prep baseline` | только данные и baseline (~15 с) |
+| `python -m finnews_sentiment.pipeline --no-noisy` | без проверки на 66agree (без скачивания архива) |
 
-<b>НЕОБХОДИМО ДЛЯ НАЧАЛА РАБОТЫ:</b>
+Отдельные шаги:
+
+```powershell
+python -m finnews_sentiment.data.load_data --output data/raw/phrasebank_allagree.csv
+python -m finnews_sentiment.features.preprocess              # -> data/processed/phrasebank_clean.csv
+python -m finnews_sentiment.models.train_baseline            # -> models/baseline.joblib, reports/metrics/baseline.json
+python -m finnews_sentiment.models.train_improved            # -> models/best_model.joblib, reports/metrics/comparison.md
+python -m finnews_sentiment.models.error_analysis            # -> reports/error_analysis.md, reports/figures/confusion_matrix.png
+```
 
-Вам понадобится датасет с финансовыми новостями и разметкой тональности.
+## Inference
 
-<b>Откуда взять данные:</b>
-1. Kaggle: "Financial Sentiment Analysis" или "Stock News Sentiment"
-2. Hugging Face: dataset "financial_phrasebank"
-3. Или создайте свой датасет из новостных сайтов
+Модель — один файл `models/best_model.joblib`: sklearn `Pipeline`, внутри которого vectorizer'ы с `preprocessor=clean_text` и классификатор.
+На вход подаётся **сырой** текст: очистка применяется внутри модели так же, как при обучении. Переобучать ничего не нужно.
 
-<b>Формат данных (CSV файл):</b>
-Должны быть минимум две колонки:
-• <code>text</code> — текст новости
-• <code>sentiment</code> — тональность (positive/negative/neutral или цифры 0/1/2)
+**Python:**
 
-Пример:
-<code>text,sentiment</code>
-<code>"Apple stocks rose 5% after earnings report",positive</code>
-<code>"Company announces massive layoffs",negative</code>
-<code>"Market remains stable despite volatility",neutral</code>
+```python
+from finnews_sentiment.models.predict import predict, predict_df
 
----
+predict("Net sales fell by 12 % to EUR 30.1 mn .")          # строка или список строк
+```
 
-<b>ЧАСТЬ 1: EDA и разбор данных</b>
+```json
+[{"text": "Net sales fell by 12 % to EUR 30.1 mn .", "label": "negative", "label_id": 0, "confidence": 0.9989,
+  "probs": {"negative": 0.9989, "neutral": 0.0, "positive": 0.001}, "uncertain": false}]
+```
 
-<b>1.1 Загрузка и первичный анализ</b>
+**Консоль:**
 
-1. Создайте новую папку для проекта
+```powershell
+python -m finnews_sentiment.models.predict --text "Net sales fell by 10 %"
+python -m finnews_sentiment.models.predict --text "Net sales fell by 10 %" --json
+python -m finnews_sentiment.models.predict --input examples/new_texts.csv --output reports/predictions/new_texts_pred.csv
+```
 
-2. Создайте Jupyter ноутбук или Python скрипт
+| | Формат |
+|---|---|
+| **Вход** | строка или список строк (английский текст, одно предложение/заголовок); для файла — CSV с колонкой `text` (другая — `--text-col`) |
+| **Выход** | `{text, label, label_id, confidence, probs, uncertain}`; для CSV — исходные колонки + `pred_label`, `confidence`, `uncertain`, `proba_negative/neutral/positive` |
+| **label** | `negative` / `neutral` / `positive` (`label_id` 0 / 1 / 2); `None` — если после очистки от текста ничего не осталось |
+| **uncertain** | `True`, если `confidence < 0.7` (`--threshold`): при уверенности ≥ 0.7 accuracy на test 97%, такие ответы лучше проверять вручную |
 
-3. Импортируйте библиотеки:
-<code>import pandas as pd
-import matplotlib.pyplot as plt
-import seaborn as sns</code>
+## Как получена лучшая модель
 
-4. Загрузите ваш CSV файл:
-<code>df = pd.read_csv('ваш_файл.csv')</code>
+**Preprocessing** (`clean_text`): нижний регистр, NFKC, без HTML/ссылок, склейка токенизации PhraseBank (`5 %` → `5%`, `does n't` → `doesn't`), числа → `num`, `%` → `percent`, без пунктуации. Стоп-слова **не удаляются**: *up, down, not, against* несут тональность. `prepare_dataset` удаляет пропуски, слишком короткие тексты, противоречивые метки и дубликаты (2264 → 2258).
 
-5. Если колонки называются иначе — переименуйте их:
-<code>df = df.rename(columns={'headline': 'text', 'label': 'sentiment'})</code>
+**Улучшения** (день 4, [reports/metrics/comparison.md](reports/metrics/comparison.md)) — каждое меняет одну вещь, сравнение по CV на train:
 
-6. Выведите размерность: <code>print(df.shape)</code>
+| Эксперимент | Что меняем | CV macro F1 | Test macro F1 | Вывод |
+|---|---|---|---|---|
+| baseline | TF-IDF(1,2) + LogReg | 0.743 | 0.804 | точка отсчёта |
+| lr_balanced | `class_weight="balanced"` | 0.803 | 0.859 | ✅ recall negative 0.59 → 0.84 |
+| keep_numbers | числа не заменяем на `num` | 0.803 | 0.872 | ❌ на CV ровно 0 |
+| ngram_13_sublinear | (1,3)-граммы, sublinear tf, min_df=2 | 0.800 | 0.885 | ❌ на CV чуть хуже (на test выше — шум) |
+| word_char_lr | + символьные n-gram char_wb(2,5) | 0.840 | 0.881 | ✅ устойчивы к словоформам |
+| **word_char_lr_tuned** | + подбор C (вложенная CV) → C=30 | **0.862** | **0.883** | ✅ **лучшая по CV** |
+| word_char_svc | LinearSVC вместо LogReg | 0.861 | 0.902 | ≈ ничья на CV |
+| complement_nb | ComplementNB | 0.688 | 0.750 | ❌ хуже baseline |
 
-7. Выведите первые 5 строк: <code>print(df.head())</code>
+Помогли три шага: веса классов (модель перестала тянуть всё к частому neutral), символьные n-gram и ослабление регуляризации (C=1 → 30).
+Лучшая выбрана по CV, а не по test: LinearSVC на test выше, но на CV — ничья (0.861 против 0.862 при std ≈ 0.01).
 
-8. Выведите информацию о типах данных: <code>print(df.info())</code>
+![Сравнение улучшений](reports/figures/improvements_comparison.png)
 
-9. Проверьте пропуски: <code>print(df.isnull().sum())</code>
+## Error analysis
 
-10. Удалите строки с пропусками в тексте: <code>df = df.dropna(subset=['text'])</code>
+Подробно — [reports/error_analysis.md](reports/error_analysis.md) и `notebooks/05_error_analysis.ipynb`.
 
-11. Постройте график распределения классов:
-<code>sns.countplot(data=df, x='sentiment')
-plt.title('Распределение классов')
-plt.savefig('sentiment_distribution.png')</code>
+![Confusion matrix](reports/figures/confusion_matrix.png)
 
-<b>1.2 Анализ длин текстов</b>
+- **38 ошибок из 452** (у baseline — 60). negative → positive: 19 → 10, positive → neutral: 28 → 11. Цена весов классов — больше ложной тональности в нейтральных текстах (neutral → negative/positive: 5 → 12).
+- **Падение в сравнении с прошлым периодом → positive** (*«sales slid to EUR86.4 m from EUR91.2 m»*, *«net loss widened to … from …»*): мешок слов видит «финансовые» слова, но не понимает, какое число больше.
+- **Издержки и убытки переворачивают смысл:** *«Unit costs fell by 6.4 %»* — хорошо, а модель видит *fell* → negative. В таких текстах ошибок в 2.7 раза больше среднего.
+- **Неявный позитив → neutral:** *«record high»*, *«signed a long-term supply deal»* — без явных слов роста.
+- **Отрицания — не проблема** (ошибок меньше среднего); числа сами по себе тоже — проблема в их сравнении.
+- **Уверенность полезна:** на ошибках средняя уверенность 0.63, на верных — 0.94; при пороге 0.9 модель отвечает на 76% текстов с accuracy 99%.
 
-1. Создайте колонку с длиной текста:
-<code>df['text_length'] = df['text'].str.len()</code>
+## Demo
 
-2. Создайте колонку с количеством слов:
-<code>df['word_count'] = df['text'].str.split().str.len()</code>
+`examples/new_texts.csv` — 11 новых предложений (написаны вручную, в датасете их нет) с ожидаемой меткой:
 
-3. Постройте гистограмму длин:
-<code>df['text_length'].hist(bins=50)
-plt.xlabel('Длина текста')
-plt.ylabel('Количество')
-plt.savefig('text_length_distribution.png')</code>
+```powershell
+python -m finnews_sentiment.pipeline --steps demo
+```
 
-4. Выведите примеры для каждого класса:
-<code>for sentiment in df['sentiment'].unique():
-    print(f'\n=== Класс {sentiment} ===')
-    print(df[df['sentiment'] == sentiment]['text'].iloc[0])</code>
+Результат: **8 из 11**. Три ошибки — ровно failure cases из error analysis:
 
-<b>ЧАСТЬ 2: Подготовка данных</b>
+| Текст | Ожидали | Модель |
+|---|---|---|
+| The group plans to cut 300 jobs and close its plant in Tampere . | negative | neutral (0.98) |
+| Unit costs fell by 8 % thanks to the new production line . | positive | negative (0.98) |
+| Net loss widened to EUR 3.5 mn from EUR 1.2 mn a year earlier . | negative | positive (0.79) |
 
-<b>2.1 Очистка текста</b>
+Полный demo-ноутбук — `notebooks/07_demo.ipynb`, inference — `notebooks/06_inference.ipynb`.
 
-1. Напишите функцию очистки:
-<code>import re
+## Ограничения
 
-def clean_text(text):
-    text = str(text).lower()
-    text = re.sub(r'<[^>]+>', ' ', text)
-    text = re.sub(r'\s+', ' ', text)
-    text = text.strip()
-    return text</code>
+1. **Только однозначные формулировки.** Модель обучена на `allagree`. На предложениях, где разметчики спорили (`66agree`), macro F1 падает до **0.53** (на всём, что модель не видела в 66agree, — 0.61): positive и negative уходят в neutral (recall 0.36 и 0.26). Для реального потока новостей стоит ожидать скорее ~0.6, чем 0.88.
+2. **Мешок слов не понимает смысл сравнений:** *«from X to Y»*, *«loss widened»*, *«costs fell»* — систематические ошибки, причём **уверенные** (0.8–0.98), поэтому флаг `uncertain` их не ловит.
+3. **Узкий словарь.** 1806 обучающих предложений из новостей о финских компаниях; лексики увольнений и закрытий почти нет — *«cut 300 jobs»* уверенно классифицируется как neutral. Возможны случайные корреляции (*«Microsoft … issued a patch»* → negative).
+4. **Только английский и только короткие тексты** (одно предложение / заголовок). Длинную статью нужно резать на предложения; тональность не привязана к конкретной компании (нет aspect-based анализа).
+5. **Оценка на маленьком test** (452 текста, 61 negative): разница в 1–2 п. macro F1 между моделями — в пределах шума; поэтому выбор — по CV.
+6. **Модель — pickle scikit-learn.** Загружать той же версией sklearn, что при обучении; при другой версии — переобучить (`python -m finnews_sentiment.pipeline`).
 
-2. Примените к данным:
-<code>df['text_clean'] = df['text'].apply(clean_text)</code>
+**Что улучшать дальше:** признаки направления (разбор «from X to Y», сравнение чисел, «издержки + падение»), финансовый словарь тональности (Loughran–McDonald), обучение на 66agree/75agree, контекстные модели (FinBERT).
 
-3. Удалите пустые тексты после очистки:
-<code>df = df[df['text_clean'].str.len() > 0]</code>
+## Что сдано (по заданию)
 
-<b>2.2 Признаки</b>
-
-1. Добавьте колонки с признаками:
-<code>df['word_count_clean'] = df['text_clean'].str.split().str.len()
-df['char_count'] = df['text_clean'].str.len()
-df['dollar_count'] = df['text_clean'].str.count('$')</code>
-
-2. Преобразуйте метки классов в цифры, если они текстовые:
-<code>df['label'] = df['sentiment'].map({'negative': 0, 'neutral': 1, 'positive': 2})
-# или используйте LabelEncoder из sklearn</code>
-
-<b>ЧАСТЬ 3: Baseline модель</b>
-
-<b>3.1 Подготовка признаков</b>
-
-1. Импортируйте нужное:
-<code>from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.model_selection import train_test_split</code>
-
-2. Создайте TF-IDF векторизатор:
-<code>vectorizer = TfidfVectorizer(max_features=5000, ngram_range=(1, 2))</code>
-
-3. Преобразуйте тексты:
-<code>X = vectorizer.fit_transform(df['text_clean'])
-y = df['label'].values</code>
-
-4. Разделите на train/test:
-<code>X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=42, stratify=y
-)</code>
-
-<b>3.2 Обучение baseline</b>
-
-1. Импортируйте и создайте модель:
-<code>from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import classification_report, f1_score
-
-model = LogisticRegression(max_iter=200, n_jobs=-1)</code>
-
-2. Обучите:
-<code>model.fit(X_train, y_train)</code>
-
-3. Сделайте предсказания:
-<code>y_pred = model.predict(X_test)</code>
-
-4. Выведите отчет:
-<code>print(classification_report(y_test, y_pred))</code>
-
-5. Посчитайте macro F1:
-<code>f1 = f1_score(y_test, y_pred, average='macro')
-print(f'Macro F1: {f1:.4f}')</code>
-
-6. Сохраните baseline результат:
-<code>baseline_f1 = f1
-with open('baseline_result.txt', 'w') as f:
-    f.write(f'Baseline Macro F1: {f1:.4f}')</code>
-
-<b>ЧАСТЬ 4: Улучшение модели</b>
-
-<b>Цель:</b> улучшить macro F1 минимум на 5%
-
-<b>4.1 Выберите подходы (минимум 3):</b>
-
-<b>Подход 1 — Лемматизация:</b>
-<code>import spacy
-nlp = spacy.load('en_core_web_sm')
-
-def lemmatize(text):
-    doc = nlp(text)
-    return ' '.join([token.lemma_ for token in doc])
-
-df['text_lemm'] = df['text_clean'].apply(lemmatize)</code>
-
-<b>Подход 2 — TF-IDF с триграммами:</b>
-<code>vectorizer = TfidfVectorizer(max_features=5000, ngram_range=(1, 3))</code>
-
-<b>Подход 3 — Другая модель (Random Forest):</b>
-<code>from sklearn.ensemble import RandomForestClassifier
-model = RandomForestClassifier(n_estimators=100, n_jobs=-1)</code>
-
-<b>Подход 4 — Другая модель (LinearSVC):</b>
-<code>from sklearn.svm import LinearSVC
-model = LinearSVC(max_iter=2000)</code>
-
-<b>Подход 5 — Подбор гиперпараметров:</b>
-<code>from sklearn.model_selection import GridSearchCV
-
-param_grid = {'C': [0.1, 1, 10]}
-grid = GridSearchCV(LogisticRegression(max_iter=200), param_grid, cv=3)
-grid.fit(X_train, y_train)
-print(f'Лучший C: {grid.best_params_}')</code>
-
-<b>4.2 Реализуйте и протестируйте</b>
-
-1. Для каждого подхода:
-   - Подготовьте признаки (если нужно)
-   - Обучите модель
-   - Посчитайте macro F1
-   - Сравните с baseline
-
-2. Сохраняйте лучшие модели:
-<code>import joblib
-joblib.dump(model, 'best_model.pkl')
-joblib.dump(vectorizer, 'vectorizer.pkl')</code>
-
-<b>ЧАСТЬ 5: Сравнение и анализ</b>
-
-<b>5.1 Таблица результатов</b>
-
-Создайте текстовый файл с таблицей:
-
-| Метод | Macro F1 | Улучшение |
-|-------|----------|-----------|
-| Baseline TF-IDF + LogReg | 0.XX | - |
-| [Ваш метод 1] | 0.XX | +X% |
-| [Ваш метод 2] | 0.XX | +X% |
-
-<b>5.2 Confusion Matrix</b>
-
-1. Постройте матрицу ошибок:
-<code>from sklearn.metrics import confusion_matrix
-
-cm = confusion_matrix(y_test, y_pred_best)
-plt.figure(figsize=(8, 6))
-sns.heatmap(cm, annot=True, fmt='d', cmap='Blues')
-plt.title('Confusion Matrix')
-plt.ylabel('True')
-plt.xlabel('Predicted')
-plt.savefig('confusion_matrix.png')</code>
-
-<b>5.3 Анализ ошибок</b>
-
-1. Найдите ошибки и сохраните оригинальные тексты до векторизации
-
-2. Выведите несколько примеров ошибок
-
-3. Сохраните анализ в файл <code>error_analysis.txt</code>
-
-<b>ЧАСТЬ 6: Предсказание на новых данных</b>
-
-<b>6.1 Функция для предсказания</b>
-
-1. Напишите функцию:
-<code>def predict_sentiment(texts, model, vectorizer, clean_func=None):
-    if isinstance(texts, str):
-        texts = [texts]
-    if clean_func:
-        texts = [clean_func(t) for t in texts]
-    X = vectorizer.transform(texts)
-    predictions = model.predict(X)
-    if hasattr(model, 'predict_proba'):
-        probs = model.predict_proba(X)
-        return predictions, probs
-    return predictions</code>
-
-2. Протестируйте на 3-5 новых примерах и выведите результаты
-
-<b>ЧТО СДАТЬ:</b>
-• Jupyter ноутбук или Python скрипты с кодом
-• Графики EDA (распределение классов, длины текстов)
-• Файл с таблицей сравнения методов
-• Confusion Matrix график
-• Файл с анализом ошибок
-• Обученная лучшая модель
-
----
-<i>Удачи с реализацией!</i> 🚀
+| Требование | Где |
+|---|---|
+| Код (ноутбуки и скрипты) | `notebooks/01…07`, `src/finnews_sentiment/` |
+| Графики EDA | `reports/figures/class_distribution.png`, `text_length_distribution.png` |
+| Таблица сравнения методов | `reports/metrics/comparison.md` (+ `comparison.csv`, `improvements_comparison.png`) |
+| Confusion matrix | `reports/figures/confusion_matrix.png` |
+| Анализ ошибок | `reports/error_analysis.md`, `reports/predictions/best_model_errors.csv` |
+| Лучшая модель | `models/best_model.joblib` |
+| Inference на новых текстах | `src/finnews_sentiment/models/predict.py`, `examples/new_texts.csv` |
